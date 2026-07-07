@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.imnotbink.VitalsBar.GPUHelper</string>
+    <key>BundleProgram</key>
+    <string>Contents/Library/LaunchDaemons/VitalsBarGPUHelper</string>
+    <key>MachServices</key>
+    <dict>
+        <key>com.imnotbink.VitalsBar.GPUHelper</key>
+        <true/>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>
+
