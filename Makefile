@@ -19,14 +19,18 @@ APP_SOURCES := $(CORE_SOURCES) $(wildcard Sources/App/*.swift)
 HELPER_SOURCES := $(CORE_SOURCES) $(wildcard Sources/GPUHelper/*.swift)
 TEST_SOURCES := $(CORE_SOURCES) $(wildcard Tests/*.swift)
 
-.PHONY: all app test clean run
+APP_DMG := $(BUILD_DIR)/$(APP_NAME).dmg
+DMG_STAGING := $(STAGING_DIR)/dmg
+
+.PHONY: all app test clean run dmg
 
 all: app test
 
 app:
 	rm -rf "$(STAGING_DIR)" "$(APP_BUNDLE)"
-	mkdir -p "$(STAGING_MACOS)" "$(STAGING_DAEMONS)" "$(BUILD_DIR)"
+	mkdir -p "$(STAGING_MACOS)" "$(STAGING_DAEMONS)" "$(STAGING_CONTENTS)/Resources" "$(BUILD_DIR)"
 	cp Resources/Info.plist "$(STAGING_CONTENTS)/Info.plist"
+	cp Resources/AppIcon.icns "$(STAGING_CONTENTS)/Resources/AppIcon.icns"
 	cp Resources/com.imnotbink.VitalsBar.GPUHelper.plist "$(STAGING_DAEMONS)/com.imnotbink.VitalsBar.GPUHelper.plist"
 	$(SWIFTC) $(SWIFT_FLAGS) -O -parse-as-library $(APP_SOURCES) -o "$(STAGING_MACOS)/$(APP_NAME)"
 	$(SWIFTC) $(SWIFT_FLAGS) -O -parse-as-library $(HELPER_SOURCES) -o "$(STAGING_DAEMONS)/$(HELPER_NAME)"
@@ -51,6 +55,13 @@ test:
 
 run: app
 	open "$(APP_BUNDLE)"
+
+dmg: app
+	rm -rf "$(DMG_STAGING)" "$(APP_DMG)"
+	mkdir -p "$(DMG_STAGING)"
+	ditto "$(APP_BUNDLE)" "$(DMG_STAGING)/$(APP_NAME).app"
+	ln -s /Applications "$(DMG_STAGING)/Applications"
+	hdiutil create -volname "$(APP_NAME)" -srcfolder "$(DMG_STAGING)" -ov -format UDZO "$(APP_DMG)"
 
 clean:
 	rm -rf "$(BUILD_DIR)"

@@ -16,8 +16,20 @@ enum PowermetricsGPUParser {
         guard let regex = try? NSRegularExpression(pattern: rowPattern) else { return nil }
 
         var totals: [String: (pid: Int, largest: Double, percent: Double)] = [:]
+        var inTable = false
         for line in text.split(separator: "\n") {
             let row = String(line)
+
+            // The preamble (Boot time, Machine model, sample headers, …) can
+            // coincidentally match the row regex, so only read rows that sit
+            // between the column-header line and the end of the table.
+            if !inTable {
+                inTable = row.contains("GPU ms/s")
+                continue
+            }
+            let trimmed = row.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.hasPrefix("***") { break }
+
             let range = NSRange(row.startIndex..<row.endIndex, in: row)
             guard let match = regex.firstMatch(in: row, options: [], range: range),
                   match.numberOfRanges >= 4,
@@ -59,7 +71,8 @@ enum PowermetricsGPUParser {
     }
 
     static func parseGPUPercent(from text: String) -> Double? {
-        if let active = firstPercent(after: #"GPU\s+active\s+residency:"#, in: text) {
+        // Apple Silicon labels the line "GPU HW active residency"; Intel omits "HW".
+        if let active = firstPercent(after: #"GPU\s+(?:HW\s+)?active\s+residency:"#, in: text) {
             return max(0, min(100, active))
         }
 

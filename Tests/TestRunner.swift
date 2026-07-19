@@ -59,7 +59,20 @@ enum TestRunner {
             "parser falls back to 100 minus idle residency"
         )
 
+        suite.expectNear(
+            PowermetricsGPUParser.parseGPUPercent(from: "GPU HW active residency:  15.63% (338 MHz: 3.3% 618 MHz: 5.9%)"),
+            15.63,
+            tolerance: 0.001,
+            "parser reads Apple Silicon HW active residency"
+        )
+
         let tasksOutput = """
+        Machine model: Mac14,9
+        OS version: 24G84
+        Boot time: Sat Jul 19 08:12:34 2026
+
+        *** Sampled system activity (Sat Jul 19 10:00:00 2026 -0500) (1003.42ms elapsed) ***
+
         *** Running tasks ***
 
         Name                               ID     CPU ms/s  User%  Deadlines  Wakeups  GPU ms/s
@@ -72,7 +85,13 @@ enum TestRunner {
         suite.expectEqual(
             topGPU.map { "\($0.name)=\(String(format: "%.2f", $0.percent))" },
             ["WindowServer=12.34", "Google Chrome Helper (GPU)=5.67"],
-            "parser ranks per-process GPU usage and skips totals rows"
+            "parser ranks per-process GPU usage and skips preamble and totals rows"
+        )
+
+        suite.expectEqual(
+            topGPU.contains { $0.name.localizedCaseInsensitiveContains("boot time") },
+            false,
+            "parser never treats the Boot time preamble line as a process"
         )
 
         suite.expectEqual(

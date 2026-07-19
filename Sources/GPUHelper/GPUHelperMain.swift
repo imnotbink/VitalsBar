@@ -23,64 +23,134 @@ final class GPUHelperListenerDelegate: NSObject, NSXPCListenerDelegate {
 }
 
 final class GPUHelperService: NSObject, GPUHelperXPCProtocol {
+    /// A cached sample newer than this is served without triggering a refresh.
+    private static let refreshAfter: TimeInterval = 1.0
+    /// A cached sample older than this is considered dead and forces a blocking run.
+    private static let maxCacheAge: TimeInterval = 8.0
+
     private let lock = NSLock()
-    private var cachedSample: (date: Date, value: Double)?
+    private var cachedPercent: (date: Date, value: Double)?
+    private var cachedProcesses: (date: Date, value: [GPUProcessUsage])?
+    private var percentRefreshInFlight = false
+    private var processesRefreshInFlight = false
 
     func helperStatus(reply: @escaping (NSString) -> Void) {
         reply("running")
     }
 
+    /// Replies from cache immediately when possible so the app's short XPC
+    /// timeout never races a 1s+ powermetrics run; the cache is refreshed in
+    /// the background. Only a cold start blocks on powermetrics.
     func latestGPUPercent(reply: @escaping (NSNumber?, NSString?) -> Void) {
-        if let cached = recentCachedSample() {
-            reply(NSNumber(value: cached), nil)
+        if let cached = cachedValue(\.cachedPercent) {
+            reply(NSNumber(value: cached.value), nil)
+            if cached.age > Self.refreshAfter {
+                refreshPercentInBackground()
+            }
             return
         }
 
         switch Self.runPowermetricsSample() {
         case .success(let percent):
-            cache(percent)
+            store(percent, in: \.cachedPercent)
             reply(NSNumber(value: percent), nil)
         case .failure(let error):
             reply(nil, error.localizedDescription as NSString)
         }
     }
 
-    private func recentCachedSample() -> Double? {
-        lock.lock()
-        defer { lock.unlock() }
-
-        guard let cachedSample, Date().timeIntervalSince(cachedSample.date) < 1.5 else {
-            return nil
+    func topGPUProcesses(reply: @escaping (NSArray?, NSString?) -> Void) {
+        if let cached = cachedValue(\.cachedProcesses) {
+            reply(Self.payload(for: cached.value), nil)
+            if cached.age > Self.refreshAfter {
+                refreshProcessesInBackground()
+            }
+            return
         }
 
-        return cachedSample.value
-    }
-
-    private func cache(_ value: Double) {
-        lock.lock()
-        cachedSample = (Date(), value)
-        lock.unlock()
-    }
-
-    func topGPUProcesses(reply: @escaping (NSArray?, NSString?) -> Void) {
-        switch Self.runPowermetrics(arguments: ["--samplers", "tasks", "--show-process-gpu", "-n", "1", "-i", "1000"]) {
-        case .success(let text):
-            guard let processes = PowermetricsGPUParser.parseTopGPUProcesses(from: text, limit: 5) else {
-                reply(nil, "No per-process GPU data in powermetrics output" as NSString)
-                return
-            }
-
-            let payload = processes.map { process -> NSDictionary in
-                [
-                    "name": process.name as NSString,
-                    "pid": NSNumber(value: process.pid),
-                    "percent": NSNumber(value: process.percent),
-                ]
-            }
-            reply(payload as NSArray, nil)
+        switch Self.runTopGPUProcesses() {
+        case .success(let processes):
+            store(processes, in: \.cachedProcesses)
+            reply(Self.payload(for: processes), nil)
         case .failure(let error):
             reply(nil, error.localizedDescription as NSString)
         }
+    }
+
+    private func cachedValue<Value>(_ keyPath: KeyPath<GPUHelperService, (date: Date, value: Value)?>) -> (value: Value, age: TimeInterval)? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let cached = self[keyPath: keyPath] else { return nil }
+        let age = Date().timeIntervalSince(cached.date)
+        guard age < Self.maxCacheAge else { return nil }
+        return (cached.value, age)
+    }
+
+    private func store<Value>(_ value: Value, in keyPath: ReferenceWritableKeyPath<GPUHelperService, (date: Date, value: Value)?>) {
+        lock.lock()
+        self[keyPath: keyPath] = (Date(), value)
+        lock.unlock()
+    }
+
+    private func refreshPercentInBackground() {
+        lock.lock()
+        let alreadyRunning = percentRefreshInFlight
+        percentRefreshInFlight = true
+        lock.unlock()
+        guard !alreadyRunning else { return }
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = Self.runPowermetricsSample()
+            guard let self else { return }
+            if case .success(let percent) = result {
+                self.store(percent, in: \.cachedPercent)
+            }
+            self.lock.lock()
+            self.percentRefreshInFlight = false
+            self.lock.unlock()
+        }
+    }
+
+    private func refreshProcessesInBackground() {
+        lock.lock()
+        let alreadyRunning = processesRefreshInFlight
+        processesRefreshInFlight = true
+        lock.unlock()
+        guard !alreadyRunning else { return }
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = Self.runTopGPUProcesses()
+            guard let self else { return }
+            if case .success(let processes) = result {
+                self.store(processes, in: \.cachedProcesses)
+            }
+            self.lock.lock()
+            self.processesRefreshInFlight = false
+            self.lock.unlock()
+        }
+    }
+
+    private static func runTopGPUProcesses() -> Result<[GPUProcessUsage], GPUHelperError> {
+        switch runPowermetrics(arguments: ["--samplers", "tasks", "--show-process-gpu", "-n", "1", "-i", "1000"]) {
+        case .success(let text):
+            guard let processes = PowermetricsGPUParser.parseTopGPUProcesses(from: text, limit: 5) else {
+                return .failure(.powermetricsFailed("No per-process GPU data in powermetrics output"))
+            }
+            return .success(processes)
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    private static func payload(for processes: [GPUProcessUsage]) -> NSArray {
+        processes.map { process -> NSDictionary in
+            [
+                "name": process.name as NSString,
+                "pid": NSNumber(value: process.pid),
+                "percent": NSNumber(value: process.percent),
+            ]
+        } as NSArray
     }
 
     private static func runPowermetricsSample() -> Result<Double, GPUHelperError> {

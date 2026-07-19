@@ -1,49 +1,84 @@
-# VitalsBar
+<p align="center">
+  <img src="docs/icon-256.png" width="128" alt="VitalsBar icon">
+</p>
 
-VitalsBar is a tiny native macOS menu bar meter for CPU, GPU, and memory percentages. The menu bar label stays compact:
+<h1 align="center">VitalsBar</h1>
+
+<p align="center">
+  A tiny native macOS menu bar meter for CPU, GPU, and memory.
+</p>
 
 ```text
 C12% G04% M58%
 ```
 
-CPU and memory sampling are unprivileged. GPU sampling is routed through a bundled privileged LaunchDaemon helper because `/usr/bin/powermetrics` requires superuser privileges on macOS.
+VitalsBar lives in your menu bar and shows live CPU, GPU, and memory percentages in a compact label. Click any metric to expand a breakdown of the top 5 apps using it — including per-app GPU usage, which most menu bar meters can't show.
 
-## Build
+## Features
 
-This project is intentionally buildable with Command Line Tools only:
+- **Compact** — one small monospaced label: `C`pu, `G`pu, `M`emory.
+- **Native** — pure Swift + AppKit. No Electron, no dependencies, ~1 MB.
+- **Per-app GPU usage** — see which apps are actually hitting the GPU, powered by Apple's `powermetrics`.
+- **Top-5 breakdowns** — click CPU, GPU, or memory to see the heaviest apps with icons.
+- **Red alert** — any metric at 85%+ turns red in the menu bar.
+
+## Install
+
+1. Download `VitalsBar.dmg` from the [latest release](../../releases/latest) (or build it yourself — see below).
+2. Open the DMG and drag **VitalsBar** into **Applications**.
+3. **First launch:** VitalsBar isn't notarized by Apple (indie app, no $99 developer subscription), so macOS will warn you on first open. **Right-click VitalsBar.app in Applications → Open → Open** to launch it anyway — you only have to do this once. The meter appears in your menu bar.
+4. *(Optional, for GPU stats)* Click the meter → **Enable GPU Helper**, then approve it in **System Settings → General → Login Items & Extensions** if macOS asks. Until the helper is enabled, GPU shows `--%`.
+
+> **Why does GPU need a helper?** macOS only exposes GPU utilization through `/usr/bin/powermetrics`, which requires root. VitalsBar bundles a small privileged LaunchDaemon that runs it and reports back over XPC. CPU and memory sampling are fully unprivileged.
+
+### Requirements
+
+- macOS 13 (Ventura) or later
+- Apple Silicon
+
+## Uninstall
+
+1. Quit VitalsBar and delete it from Applications.
+2. If you enabled the GPU helper, remove it in **System Settings → General → Login Items & Extensions**, or run:
+
+   ```sh
+   sudo launchctl bootout system/com.imnotbink.VitalsBar.GPUHelper
+   ```
+
+## Build from source
+
+Only Xcode Command Line Tools are required — no Xcode project, no package manager:
 
 ```sh
-make app
+make app    # builds build/VitalsBar.app (+ signed zip)
+make dmg    # builds the drag-to-install build/VitalsBar.dmg
+make test   # runs the unit test suite
+make run    # builds and launches the app
 ```
 
-The built app is written to:
+The app icon is drawn in code; regenerate it with:
+
+```sh
+swift Scripts/GenerateIcon.swift docs/icon.png
+```
+
+## Project layout
 
 ```text
-build/VitalsBar.app
+Sources/App/        Menu bar app (SwiftUI/AppKit, sampling, breakdowns)
+Sources/Core/       Shared logic (math, powermetrics parsing, XPC protocol)
+Sources/GPUHelper/  Privileged LaunchDaemon that runs powermetrics
+Resources/          Info.plist, helper launchd plist, app icon
+Scripts/            Icon generator
+Tests/              Dependency-free unit tests (make test)
 ```
 
-The build also writes a signed zip archive to:
+## Troubleshooting
 
-```text
-build/VitalsBar.app.zip
-```
+- **GPU shows `--%`** — the helper isn't enabled or approved yet. Click the meter → **Enable GPU Helper** and approve it in System Settings.
+- **GPU stats look stale after updating the app** — the helper daemon keeps running the old version until it restarts. Reboot, or toggle the helper off and on in System Settings → Login Items & Extensions.
+- **Helper approval fails on other Macs** — this Makefile ad-hoc signs the app, which is fine locally. For public distribution, sign with a Developer ID certificate and notarize.
 
-Run it with:
+## License
 
-```sh
-open build/VitalsBar.app
-```
-
-## Test
-
-```sh
-make test
-```
-
-The tests cover compact label formatting, CPU delta math, memory percentage math, stale GPU display, and `powermetrics` GPU residency parsing.
-
-## GPU Helper
-
-The app includes `Contents/Library/LaunchDaemons/com.imnotbink.VitalsBar.GPUHelper.plist` and `VitalsBarGPUHelper`. Use the popover's `Enable GPU Helper` button to register it. macOS may require approval in System Settings before the helper can run.
-
-For local development this Makefile ad-hoc signs the app. For reliable helper approval outside a dev machine, sign the app and helper with a proper Developer ID identity before distribution.
+[MIT](LICENSE)

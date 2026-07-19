@@ -13,6 +13,11 @@ final class TelemetryViewModel: ObservableObject {
     private let gpuClient = GPUHelperClient()
     private var samplingTask: Task<Void, Never>?
 
+    /// Last successful GPU sample, kept so one dropped XPC round-trip doesn't
+    /// flash "--%" in the menu bar. Values older than the grace window go stale.
+    private var lastGPUSample: (date: Date, value: Double)?
+    private static let gpuGraceWindow: TimeInterval = 8
+
     init(initialRefreshInterval: Double = 2) {
         start(refreshInterval: initialRefreshInterval)
     }
@@ -121,7 +126,23 @@ final class TelemetryViewModel: ObservableObject {
         let cpu = sampler.sampleCPUPercent()
         let memory = sampler.sampleMemoryPercent()
         let status = gpuClient.registrationStatus()
-        let gpu = status == .enabled ? await gpuClient.sampleGPUPercent() : nil
+        let gpuSample = status == .enabled ? await gpuClient.sampleGPUPercent() : nil
+
+        let now = Date()
+        if let gpuSample {
+            lastGPUSample = (now, gpuSample)
+        } else if status != .enabled {
+            lastGPUSample = nil
+        }
+
+        let gpu: Double?
+        if let gpuSample {
+            gpu = gpuSample
+        } else if let last = lastGPUSample, now.timeIntervalSince(last.date) < Self.gpuGraceWindow {
+            gpu = last.value
+        } else {
+            gpu = nil
+        }
 
         var stale = Set<TelemetryField>()
         if cpu == nil { stale.insert(.cpu) }
