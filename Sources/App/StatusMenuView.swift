@@ -109,46 +109,27 @@ struct StatusMenuView: View {
         .padding(.horizontal, 2)
     }
 
+    /// Nothing depends on the privileged helper anymore — GPU totals come from
+    /// the IORegistry and per-app usage from the accelerator's own counters.
+    /// This section only appears for users who enabled the old daemon, so they
+    /// can take it back off their system.
     @ViewBuilder
     private var gpuHelperSection: some View {
-        if viewModel.helperStatus == .enabled && !viewModel.helperUnresponsive {
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.seal.fill")
-                    .foregroundStyle(.green)
-                    .imageScale(.small)
-                Text("Per-app GPU helper active")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.horizontal, 4)
-        } else {
+        if viewModel.helperStatus == .enabled || viewModel.helperStatus == .requiresApproval {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("Per-App GPU", systemImage: "bolt.shield")
+                    Label("GPU Helper", systemImage: "bolt.shield")
                         .font(.callout)
                     Spacer()
-                    Text(viewModel.helperUnresponsive ? "Not responding" : viewModel.helperStatus.displayText)
+                    Text("No longer needed")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Text("Optional. The GPU percentage works without this — the helper only adds the top-5 per-app breakdown.")
+                Text("GPU stats now work without a privileged helper. You can remove it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-
-                if viewModel.isRunningFromUnstableLocation {
-                    Text("Move VitalsBar to your Applications folder first — the GPU helper can't run from here.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if viewModel.helperUnresponsive {
-                    Text("macOS says the helper is enabled but it isn't answering. Repair re-registers it from this copy of the app.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
 
                 if let helperError = viewModel.helperError {
                     Text(helperError)
@@ -157,24 +138,10 @@ struct StatusMenuView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                HStack(spacing: 8) {
-                    if viewModel.helperUnresponsive || viewModel.helperStatus == .requiresApproval {
-                        Button("Repair Helper") {
-                            Task { await viewModel.repairGPUHelper() }
-                        }
-                        .controlSize(.small)
-                    } else {
-                        Button("Enable GPU Helper") {
-                            Task { await viewModel.enableGPUHelper() }
-                        }
-                        .controlSize(.small)
-                    }
-
-                    Button("Open Settings…") {
-                        viewModel.openGPUHelperApprovalSettings()
-                    }
-                    .controlSize(.small)
+                Button("Remove Helper") {
+                    Task { await viewModel.removeGPUHelper() }
                 }
+                .controlSize(.small)
             }
             .padding(12)
             .background(cardBackground)

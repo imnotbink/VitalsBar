@@ -28,6 +28,12 @@ final class TelemetryViewModel: ObservableObject {
     private var lastGPUSample: (date: Date, value: Double)?
     private static let gpuGraceWindow: TimeInterval = 8
 
+    /// Per-process GPU needs two readings to produce a rate, so a snapshot is
+    /// taken every cycle and the breakdown reads the most recent delta.
+    private var previousGPUSnapshot: GPUProcessSampler.Snapshot?
+    private var latestGPUProcesses: [GPUProcessUsage] = []
+    private var hasGPUProcessBaseline = false
+
     init(initialRefreshInterval: Double = 2) {
         start(refreshInterval: initialRefreshInterval)
     }
@@ -65,6 +71,17 @@ final class TelemetryViewModel: ObservableObject {
                 helperError = "Approve VitalsBar in Login Items & Extensions, then click Enable again."
                 gpuClient.openApprovalSettings()
             }
+        } catch {
+            helperError = GPUHelperClient.explain(error)
+            refreshHelperStatus()
+        }
+    }
+
+    func removeGPUHelper() async {
+        do {
+            helperStatus = try gpuClient.removeRegistration()
+            helperError = nil
+            helperUnresponsive = false
         } catch {
             helperError = GPUHelperClient.explain(error)
             refreshHelperStatus()
@@ -119,32 +136,23 @@ final class TelemetryViewModel: ObservableObject {
             let processes = await ProcessSampler.topMemory()
             applyBreakdown(processes, for: .memory, emptyMessage: "No process data available")
         case .gpu:
-            guard helperStatus == .enabled else {
-                if expandedField == .gpu {
-                    topProcesses = []
-                    breakdownMessage = "Enable the GPU helper to see per-app GPU usage"
-                }
+            guard hasGPUProcessBaseline else {
+                topProcesses = []
+                breakdownMessage = "Measuring GPU usage…"
                 return
             }
 
-            let usage = await gpuClient.sampleTopGPUProcesses()
-            guard expandedField == .gpu else { return }
-
-            if let usage {
-                let peak = usage.first?.percent ?? 0
-                let processes = usage.map { process in
-                    ProcessSampler.makeProcess(
-                        rawName: process.name,
-                        pid: process.pid > 0 ? pid_t(process.pid) : nil,
-                        detail: String(format: "%.1f%%", process.percent),
-                        fraction: peak > 0 ? process.percent / peak : 0
-                    )
-                }
-                applyBreakdown(processes, for: .gpu, emptyMessage: "Nothing is using the GPU right now")
-            } else {
-                topProcesses = []
-                breakdownMessage = "GPU breakdown unavailable — the helper may need to restart"
+            let usage = latestGPUProcesses
+            let peak = usage.first?.percent ?? 0
+            let processes = usage.map { process in
+                ProcessSampler.makeProcess(
+                    rawName: process.name,
+                    pid: process.pid > 0 ? pid_t(process.pid) : nil,
+                    detail: String(format: "%.1f%%", process.percent),
+                    fraction: peak > 0 ? process.percent / peak : 0
+                )
             }
+            applyBreakdown(processes, for: .gpu, emptyMessage: "Nothing is using the GPU right now")
         }
     }
 
@@ -164,6 +172,14 @@ final class TelemetryViewModel: ObservableObject {
         var gpuSample = GPUUtilizationSampler.sample()
         if gpuSample == nil, status == .enabled {
             gpuSample = await gpuClient.sampleGPUPercent()
+        }
+
+        if let snapshot = GPUProcessSampler.snapshot() {
+            if let previous = previousGPUSnapshot {
+                latestGPUProcesses = GPUProcessSampler.usage(from: previous, to: snapshot, limit: 5)
+                hasGPUProcessBaseline = true
+            }
+            previousGPUSnapshot = snapshot
         }
 
         let now = Date()

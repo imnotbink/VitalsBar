@@ -18,8 +18,8 @@ VitalsBar lives in your menu bar and shows live CPU, GPU, and memory percentages
 
 - **Compact** — one small monospaced label: `C`pu, `G`pu, `M`emory.
 - **Native** — pure Swift + AppKit. No Electron, no dependencies, ~1 MB.
-- **GPU with no permissions** — overall GPU utilization is read from the IORegistry, so it works the moment you launch.
-- **Per-app GPU usage** — see which apps are actually hitting the GPU, powered by Apple's `powermetrics`.
+- **No permissions, no daemon** — every metric, including GPU, is read unprivileged. Nothing to approve.
+- **Per-app GPU usage** — see which apps are actually hitting the GPU, which even Activity Monitor doesn't show on Apple Silicon.
 - **Top-5 breakdowns** — click CPU, GPU, or memory to see the heaviest apps with icons.
 - **Red alert** — any metric at 85%+ turns red in the menu bar.
 
@@ -28,9 +28,12 @@ VitalsBar lives in your menu bar and shows live CPU, GPU, and memory percentages
 1. Download `VitalsBar.dmg` from the [latest release](../../releases/latest) (or build it yourself — see below).
 2. Open the DMG and drag **VitalsBar** into **Applications**.
 3. **First launch:** VitalsBar isn't notarized by Apple (indie app, no $99 developer subscription), so macOS will warn you on first open. **Right-click VitalsBar.app in Applications → Open → Open** to launch it anyway — you only have to do this once. The meter appears in your menu bar.
-4. *(Optional)* For the **per-app** GPU breakdown, click the meter → **Enable GPU Helper** and approve it in **System Settings → General → Login Items & Extensions**. CPU, memory, and the overall GPU percentage all work without it.
 
-> **Why is the per-app breakdown the only privileged part?** Overall GPU utilization is published to every process in the IORegistry, so VitalsBar reads it directly — no helper, no approval. Per-process GPU time has no unprivileged equivalent; it only comes from `/usr/bin/powermetrics`, which requires root, so that one feature is routed through a small bundled LaunchDaemon over XPC.
+That's it. There is no helper to enable, nothing to approve, and no background daemon.
+
+> **How does it read GPU stats without privileges?** Overall utilization comes from the accelerator's `PerformanceStatistics` in the IORegistry. Per-app usage comes from the `accumulatedGPUTime` counter the accelerator keeps for each process's Metal command queues — sampled twice, divided by elapsed time. Both are readable by any process.
+>
+> Earlier versions shipped a privileged `powermetrics` daemon for this. It turned out to be unnecessary *and* ineffective: `--show-process-gpu` is documented as "only available on certain hardware" and reports nothing on Apple Silicon.
 
 ### Requirements
 
@@ -76,11 +79,10 @@ Tests/              Dependency-free unit tests (make test)
 
 ## Troubleshooting
 
-- **GPU shows `--%`** — this shouldn't happen anymore; the percentage is read straight from the IORegistry and needs no permissions. If you do see it, please open an issue.
-- **Top-5 GPU list says the helper is needed** — that breakdown is the one privileged feature. Click **Enable GPU Helper** and approve it in System Settings.
-- **Run VitalsBar from Applications, not from the DMG.** The GPU helper registration records wherever the app currently lives, so launching straight from the mounted disk image registers a helper that dies the moment you eject it.
-- **"Enable GPU Helper" seems to do nothing, and Login Items already shows it enabled** — macOS is holding a registration for an older copy of the app (one that moved or was deleted). Click **Repair Helper** in the popover; it unregisters the stale record and re-registers from the current app. If it still won't take, remove the VitalsBar entry in System Settings → Login Items & Extensions, then click Repair again.
-- **GPU stats look stale after updating the app** — the helper daemon keeps running the old version until it restarts. Reboot, or toggle the helper off and on in System Settings → Login Items & Extensions.
+- **GPU shows `--%`, or the top-5 list is empty** — neither should happen anymore; both read from the IORegistry and need no permissions. If you see it, please open an issue.
+- **The GPU list briefly says "Measuring GPU usage…"** — expected. Per-app usage is a rate, so it needs two samples before it can show anything.
+- **I enabled the old GPU helper and want it gone** — click **Remove Helper** in the popover. If macOS still lists it, remove VitalsBar under System Settings → General → Login Items & Extensions and reboot.
+- **Run VitalsBar from Applications, not from the DMG**, so it isn't running off a volume you'll eject.
 - **Helper approval fails on other Macs** — this Makefile ad-hoc signs the app, which is fine locally. For public distribution, sign with a Developer ID certificate and notarize.
 
 ## License

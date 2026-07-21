@@ -65,6 +65,18 @@ final class GPUHelperClient {
         }
     }
 
+    /// Removes the daemon registration. Nothing depends on the helper anymore,
+    /// so this exists to let users take the privileged component off their
+    /// system once they've upgraded.
+    func removeRegistration() throws -> GPUHelperRegistrationStatus {
+        guard #available(macOS 13.0, *) else {
+            return .unavailable("macOS 13+")
+        }
+
+        try SMAppService.daemon(plistName: gpuHelperPlistName).unregister()
+        return registrationStatus()
+    }
+
     /// Clears any existing registration and registers this bundle's helper from
     /// scratch. Recovers from a registration that points at an old app location.
     func repairRegistration() throws -> GPUHelperRegistrationStatus {

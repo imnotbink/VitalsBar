@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-07-21
+
+- **Per-app GPU usage now works, and no longer needs the privileged helper.**
+  `powermetrics --show-process-gpu` is documented as "only available on certain
+  hardware" and returns an empty table on Apple Silicon, so the top-5 list was
+  always empty no matter how healthy the helper was. Usage now comes from the
+  `accumulatedGPUTime` counters the accelerator publishes per Metal command
+  queue, sampled twice and divided by elapsed time.
+- **The privileged helper is gone from the data path entirely.** Nothing in the
+  app depends on it now. If you enabled it previously, the popover offers a
+  **Remove Helper** button to unregister the daemon from your system.
+
 ## 0.2.0 — 2026-07-21
 
 - **GPU percentage no longer needs the privileged helper.** It now comes from
