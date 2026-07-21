@@ -50,12 +50,41 @@ final class GPUHelperClient {
         }
 
         let service = SMAppService.daemon(plistName: gpuHelperPlistName)
-        if service.status == .enabled || service.status == .requiresApproval {
+        switch service.status {
+        case .enabled:
+            return .enabled
+        case .requiresApproval:
+            // Registering again is a no-op while an approval record exists, and
+            // that record can be stale — left behind by a copy of the app that
+            // has since moved or been deleted. Drop it so macOS re-evaluates
+            // this bundle at its current path.
+            return try repairRegistration()
+        default:
+            try service.register()
             return registrationStatus()
         }
+    }
 
+    /// Clears any existing registration and registers this bundle's helper from
+    /// scratch. Recovers from a registration that points at an old app location.
+    func repairRegistration() throws -> GPUHelperRegistrationStatus {
+        guard #available(macOS 13.0, *) else {
+            return .unavailable("macOS 13+")
+        }
+
+        let service = SMAppService.daemon(plistName: gpuHelperPlistName)
+        try? service.unregister()
         try service.register()
         return registrationStatus()
+    }
+
+    /// True when the app is running from a disk image or the build directory.
+    /// The daemon registration records the app's current path, so registering
+    /// from anywhere but /Applications produces a helper that breaks as soon as
+    /// the volume unmounts.
+    func isRunningFromUnstableLocation() -> Bool {
+        let path = Bundle.main.bundlePath
+        return path.hasPrefix("/Volumes/") || path.contains("/build/")
     }
 
     func openApprovalSettings() {

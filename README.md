@@ -76,6 +76,8 @@ Tests/              Dependency-free unit tests (make test)
 ## Troubleshooting
 
 - **GPU shows `--%`** — the helper isn't enabled or approved yet. Click the meter → **Enable GPU Helper** and approve it in System Settings.
+- **Run VitalsBar from Applications, not from the DMG.** The GPU helper registration records wherever the app currently lives, so launching straight from the mounted disk image registers a helper that dies the moment you eject it.
+- **"Enable GPU Helper" seems to do nothing, and Login Items already shows it enabled** — macOS is holding a registration for an older copy of the app (one that moved or was deleted). Click **Repair Helper** in the popover; it unregisters the stale record and re-registers from the current app. If it still won't take, remove the VitalsBar entry in System Settings → Login Items & Extensions, then click Repair again.
 - **GPU stats look stale after updating the app** — the helper daemon keeps running the old version until it restarts. Reboot, or toggle the helper off and on in System Settings → Login Items & Extensions.
 - **Helper approval fails on other Macs** — this Makefile ad-hoc signs the app, which is fine locally. For public distribution, sign with a Developer ID certificate and notarize.
 

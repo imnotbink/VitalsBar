@@ -8,6 +8,16 @@ final class TelemetryViewModel: ObservableObject {
     @Published private(set) var expandedField: TelemetryField?
     @Published private(set) var topProcesses: [TopProcess] = []
     @Published private(set) var breakdownMessage: String?
+    /// Set when macOS reports the helper as enabled but it stops answering XPC —
+    /// typically a registration left pointing at an older copy of the app.
+    @Published private(set) var helperUnresponsive = false
+
+    private var consecutiveGPUFailures = 0
+    private static let failuresBeforeUnresponsive = 3
+
+    var isRunningFromUnstableLocation: Bool {
+        gpuClient.isRunningFromUnstableLocation()
+    }
 
     private let sampler = SystemTelemetrySampler()
     private let gpuClient = GPUHelperClient()
@@ -49,6 +59,28 @@ final class TelemetryViewModel: ObservableObject {
         do {
             helperStatus = try gpuClient.registerHelper()
             helperError = nil
+            helperUnresponsive = false
+            consecutiveGPUFailures = 0
+            if helperStatus == .requiresApproval {
+                helperError = "Approve VitalsBar in Login Items & Extensions, then click Enable again."
+                gpuClient.openApprovalSettings()
+            }
+        } catch {
+            helperError = error.localizedDescription
+            refreshHelperStatus()
+        }
+    }
+
+    /// Unregisters and re-registers the helper. Fixes the case where macOS still
+    /// holds a registration for an older copy of the app at a different path.
+    func repairGPUHelper() async {
+        do {
+            helperStatus = try gpuClient.repairRegistration()
+            helperUnresponsive = false
+            consecutiveGPUFailures = 0
+            helperError = helperStatus == .requiresApproval
+                ? "Approve VitalsBar in Login Items & Extensions to finish."
+                : nil
             if helperStatus == .requiresApproval {
                 gpuClient.openApprovalSettings()
             }
@@ -131,8 +163,17 @@ final class TelemetryViewModel: ObservableObject {
         let now = Date()
         if let gpuSample {
             lastGPUSample = (now, gpuSample)
+            consecutiveGPUFailures = 0
+            helperUnresponsive = false
         } else if status != .enabled {
             lastGPUSample = nil
+            consecutiveGPUFailures = 0
+            helperUnresponsive = false
+        } else {
+            consecutiveGPUFailures += 1
+            if consecutiveGPUFailures >= Self.failuresBeforeUnresponsive {
+                helperUnresponsive = true
+            }
         }
 
         let gpu: Double?

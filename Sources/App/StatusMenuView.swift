@@ -111,7 +111,7 @@ struct StatusMenuView: View {
 
     @ViewBuilder
     private var gpuHelperSection: some View {
-        if viewModel.helperStatus == .enabled {
+        if viewModel.helperStatus == .enabled && !viewModel.helperUnresponsive {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.seal.fill")
                     .foregroundStyle(.green)
@@ -128,30 +128,47 @@ struct StatusMenuView: View {
                     Label("GPU Helper", systemImage: "bolt.shield")
                         .font(.callout)
                     Spacer()
-                    Text(viewModel.helperStatus.displayText)
+                    Text(viewModel.helperUnresponsive ? "Not responding" : viewModel.helperStatus.displayText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                if viewModel.isRunningFromUnstableLocation {
+                    Text("Move VitalsBar to your Applications folder first — the GPU helper can't run from here.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if viewModel.helperUnresponsive {
+                    Text("macOS says the helper is enabled but it isn't answering. Repair re-registers it from this copy of the app.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let helperError = viewModel.helperError {
                     Text(helperError)
                         .font(.caption)
                         .foregroundStyle(.red)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 HStack(spacing: 8) {
-                    Button("Enable GPU Helper") {
-                        Task { await viewModel.enableGPUHelper() }
-                    }
-                    .controlSize(.small)
-
-                    if viewModel.helperStatus == .requiresApproval {
-                        Button("Open Settings…") {
-                            viewModel.openGPUHelperApprovalSettings()
+                    if viewModel.helperUnresponsive || viewModel.helperStatus == .requiresApproval {
+                        Button("Repair Helper") {
+                            Task { await viewModel.repairGPUHelper() }
+                        }
+                        .controlSize(.small)
+                    } else {
+                        Button("Enable GPU Helper") {
+                            Task { await viewModel.enableGPUHelper() }
                         }
                         .controlSize(.small)
                     }
+
+                    Button("Open Settings…") {
+                        viewModel.openGPUHelperApprovalSettings()
+                    }
+                    .controlSize(.small)
                 }
             }
             .padding(12)
