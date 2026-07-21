@@ -66,7 +66,7 @@ final class TelemetryViewModel: ObservableObject {
                 gpuClient.openApprovalSettings()
             }
         } catch {
-            helperError = error.localizedDescription
+            helperError = GPUHelperClient.explain(error)
             refreshHelperStatus()
         }
     }
@@ -85,7 +85,7 @@ final class TelemetryViewModel: ObservableObject {
                 gpuClient.openApprovalSettings()
             }
         } catch {
-            helperError = error.localizedDescription
+            helperError = GPUHelperClient.explain(error)
             refreshHelperStatus()
         }
     }
@@ -158,7 +158,13 @@ final class TelemetryViewModel: ObservableObject {
         let cpu = sampler.sampleCPUPercent()
         let memory = sampler.sampleMemoryPercent()
         let status = gpuClient.registrationStatus()
-        let gpuSample = status == .enabled ? await gpuClient.sampleGPUPercent() : nil
+
+        // Prefer the unprivileged IORegistry reading; it always works and needs
+        // no approval. Fall back to the helper only if the registry is silent.
+        var gpuSample = GPUUtilizationSampler.sample()
+        if gpuSample == nil, status == .enabled {
+            gpuSample = await gpuClient.sampleGPUPercent()
+        }
 
         let now = Date()
         if let gpuSample {

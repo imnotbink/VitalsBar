@@ -78,6 +78,21 @@ final class GPUHelperClient {
         return registrationStatus()
     }
 
+    /// Turns SMAppService's generic "The operation couldn't be completed" into
+    /// something actionable. Registration almost always fails here because a
+    /// previous copy of the app still owns the daemon's Mach service name, and
+    /// only a system-level removal clears that.
+    static func explain(_ error: Error) -> String {
+        let nsError = error as NSError
+        let code = "\(nsError.domain) \(nsError.code)"
+        return """
+        Couldn't register the helper (\(code)). \
+        Another copy of VitalsBar likely still owns it. Remove VitalsBar under \
+        System Settings → General → Login Items & Extensions, restart your Mac, \
+        then try again.
+        """
+    }
+
     /// True when the app is running from a disk image or the build directory.
     /// The daemon registration records the app's current path, so registering
     /// from anywhere but /Applications produces a helper that breaks as soon as

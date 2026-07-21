@@ -116,7 +116,7 @@ struct StatusMenuView: View {
                 Image(systemName: "checkmark.seal.fill")
                     .foregroundStyle(.green)
                     .imageScale(.small)
-                Text("GPU helper active")
+                Text("Per-app GPU helper active")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -125,13 +125,18 @@ struct StatusMenuView: View {
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("GPU Helper", systemImage: "bolt.shield")
+                    Label("Per-App GPU", systemImage: "bolt.shield")
                         .font(.callout)
                     Spacer()
                     Text(viewModel.helperUnresponsive ? "Not responding" : viewModel.helperStatus.displayText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+
+                Text("Optional. The GPU percentage works without this — the helper only adds the top-5 per-app breakdown.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if viewModel.isRunningFromUnstableLocation {
                     Text("Move VitalsBar to your Applications folder first — the GPU helper can't run from here.")

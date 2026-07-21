@@ -18,6 +18,7 @@ VitalsBar lives in your menu bar and shows live CPU, GPU, and memory percentages
 
 - **Compact** — one small monospaced label: `C`pu, `G`pu, `M`emory.
 - **Native** — pure Swift + AppKit. No Electron, no dependencies, ~1 MB.
+- **GPU with no permissions** — overall GPU utilization is read from the IORegistry, so it works the moment you launch.
 - **Per-app GPU usage** — see which apps are actually hitting the GPU, powered by Apple's `powermetrics`.
 - **Top-5 breakdowns** — click CPU, GPU, or memory to see the heaviest apps with icons.
 - **Red alert** — any metric at 85%+ turns red in the menu bar.
@@ -27,9 +28,9 @@ VitalsBar lives in your menu bar and shows live CPU, GPU, and memory percentages
 1. Download `VitalsBar.dmg` from the [latest release](../../releases/latest) (or build it yourself — see below).
 2. Open the DMG and drag **VitalsBar** into **Applications**.
 3. **First launch:** VitalsBar isn't notarized by Apple (indie app, no $99 developer subscription), so macOS will warn you on first open. **Right-click VitalsBar.app in Applications → Open → Open** to launch it anyway — you only have to do this once. The meter appears in your menu bar.
-4. *(Optional, for GPU stats)* Click the meter → **Enable GPU Helper**, then approve it in **System Settings → General → Login Items & Extensions** if macOS asks. Until the helper is enabled, GPU shows `--%`.
+4. *(Optional)* For the **per-app** GPU breakdown, click the meter → **Enable GPU Helper** and approve it in **System Settings → General → Login Items & Extensions**. CPU, memory, and the overall GPU percentage all work without it.
 
-> **Why does GPU need a helper?** macOS only exposes GPU utilization through `/usr/bin/powermetrics`, which requires root. VitalsBar bundles a small privileged LaunchDaemon that runs it and reports back over XPC. CPU and memory sampling are fully unprivileged.
+> **Why is the per-app breakdown the only privileged part?** Overall GPU utilization is published to every process in the IORegistry, so VitalsBar reads it directly — no helper, no approval. Per-process GPU time has no unprivileged equivalent; it only comes from `/usr/bin/powermetrics`, which requires root, so that one feature is routed through a small bundled LaunchDaemon over XPC.
 
 ### Requirements
 
@@ -75,7 +76,8 @@ Tests/              Dependency-free unit tests (make test)
 
 ## Troubleshooting
 
-- **GPU shows `--%`** — the helper isn't enabled or approved yet. Click the meter → **Enable GPU Helper** and approve it in System Settings.
+- **GPU shows `--%`** — this shouldn't happen anymore; the percentage is read straight from the IORegistry and needs no permissions. If you do see it, please open an issue.
+- **Top-5 GPU list says the helper is needed** — that breakdown is the one privileged feature. Click **Enable GPU Helper** and approve it in System Settings.
 - **Run VitalsBar from Applications, not from the DMG.** The GPU helper registration records wherever the app currently lives, so launching straight from the mounted disk image registers a helper that dies the moment you eject it.
 - **"Enable GPU Helper" seems to do nothing, and Login Items already shows it enabled** — macOS is holding a registration for an older copy of the app (one that moved or was deleted). Click **Repair Helper** in the popover; it unregisters the stale record and re-registers from the current app. If it still won't take, remove the VitalsBar entry in System Settings → Login Items & Extensions, then click Repair again.
 - **GPU stats look stale after updating the app** — the helper daemon keeps running the old version until it restarts. Reboot, or toggle the helper off and on in System Settings → Login Items & Extensions.

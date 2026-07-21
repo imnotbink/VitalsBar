@@ -57,11 +57,12 @@ run: app
 	open "$(APP_BUNDLE)"
 
 dmg: app
-	rm -rf "$(DMG_STAGING)" "$(APP_DMG)"
-	mkdir -p "$(DMG_STAGING)"
-	ditto "$(APP_BUNDLE)" "$(DMG_STAGING)/$(APP_NAME).app"
-	ln -s /Applications "$(DMG_STAGING)/Applications"
-	hdiutil create -volname "$(APP_NAME)" -srcfolder "$(DMG_STAGING)" -ov -format UDZO "$(APP_DMG)"
+	mkdir -p "$(BUILD_DIR)"
+	swift Scripts/GenerateDMGBackground.swift "$(BUILD_DIR)/dmg-background.png" 1
+	swift Scripts/GenerateDMGBackground.swift "$(BUILD_DIR)/dmg-background@2x.png" 2
+	chmod +x Scripts/make-dmg.sh
+	Scripts/make-dmg.sh "$(APP_BUNDLE)" "$(APP_DMG)" \
+		"$(BUILD_DIR)/dmg-background.png" "$(BUILD_DIR)/dmg-background@2x.png"
 
 clean:
 	rm -rf "$(BUILD_DIR)"

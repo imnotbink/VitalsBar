@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 — 2026-07-21
+
+- **GPU percentage no longer needs the privileged helper.** It now comes from
+  the accelerator's `PerformanceStatistics` in the IORegistry, which any process
+  can read, so the meter works immediately with no approval and can't be broken
+  by a stale daemon registration. The helper is now only used for the per-app
+  top-5 breakdown, which has no unprivileged equivalent.
+- Installer DMG is now a proper drag-to-install window: app on the left,
+  Applications shortcut on the right, instructions in the background.
+- Replaced macOS's generic "The operation couldn't be completed" helper error
+  with the actual cause and the steps that fix it.
+
 ## 0.1.1 — 2026-07-21
 
 - Fixed **Enable GPU Helper** doing nothing when macOS reported the helper as
