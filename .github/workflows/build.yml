@@ -1,0 +1,29 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test
+      - run: make dmg
+      - name: Check the version
+        run: test "$(plutil -extract CFBundleShortVersionString raw build/VitalsBar.app/Contents/Info.plist)" = "$(cat VERSION)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VitalsBar-${{ matrix.os }}
+          path: build/VitalsBar.dmg*
+          if-no-files-found: error

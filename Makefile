@@ -1,69 +1,59 @@
-APP_NAME := VitalsBar
-HELPER_NAME := VitalsBarGPUHelper
-BUILD_DIR := build
-APP_BUNDLE := $(BUILD_DIR)/$(APP_NAME).app
-APP_ZIP := $(BUILD_DIR)/$(APP_NAME).app.zip
-APP_CONTENTS := $(APP_BUNDLE)/Contents
-APP_MACOS := $(APP_CONTENTS)/MacOS
-APP_DAEMONS := $(APP_CONTENTS)/Library/LaunchDaemons
-STAGING_DIR := /tmp/vitalsbar-build
-STAGING_APP_BUNDLE := $(STAGING_DIR)/$(APP_NAME).app
-STAGING_CONTENTS := $(STAGING_APP_BUNDLE)/Contents
-STAGING_MACOS := $(STAGING_CONTENTS)/MacOS
-STAGING_DAEMONS := $(STAGING_CONTENTS)/Library/LaunchDaemons
-SWIFTC := swiftc
-SWIFT_FLAGS := -target arm64-apple-macos13.0
+SHELL := /bin/bash
+.DELETE_ON_ERROR:
 
-CORE_SOURCES := $(wildcard Sources/Core/*.swift)
-APP_SOURCES := $(CORE_SOURCES) $(wildcard Sources/App/*.swift)
-HELPER_SOURCES := $(CORE_SOURCES) $(wildcard Sources/GPUHelper/*.swift)
-TEST_SOURCES := $(CORE_SOURCES) $(wildcard Tests/*.swift)
+APP       := VitalsBar
+BUNDLE_ID := com.imnotbink.VitalsBar
+VERSION   := $(shell cat VERSION)
+BUILD_NO  := $(shell awk -F. '{print $$1*10000+$$2*100+$$3}' VERSION)
+BUILD     := build
 
-APP_DMG := $(BUILD_DIR)/$(APP_NAME).dmg
-DMG_STAGING := $(STAGING_DIR)/dmg
+# Signed outside the project folder: Finder and iCloud add attributes to files
+# in Downloads and Documents, and codesign rejects those.
+STAGE     := $(shell getconf DARWIN_USER_TEMP_DIR)$(BUNDLE_ID)-build
+BUNDLE    := $(STAGE)/$(APP).app
+SWIFTC    := swiftc -swift-version 6 -target arm64-apple-macos13.0 -parse-as-library
 
-.PHONY: all app test clean run dmg
+CORE      := $(wildcard Sources/Core/*.swift)
+SOURCES   := $(CORE) $(wildcard Sources/Sampling/*.swift Sources/App/*.swift)
 
-all: app test
+.PHONY: app test report run dmg clean check-version
 
-app:
-	rm -rf "$(STAGING_DIR)" "$(APP_BUNDLE)"
-	mkdir -p "$(STAGING_MACOS)" "$(STAGING_DAEMONS)" "$(STAGING_CONTENTS)/Resources" "$(BUILD_DIR)"
-	cp Resources/Info.plist "$(STAGING_CONTENTS)/Info.plist"
-	cp Resources/AppIcon.icns "$(STAGING_CONTENTS)/Resources/AppIcon.icns"
-	cp Resources/com.imnotbink.VitalsBar.GPUHelper.plist "$(STAGING_DAEMONS)/com.imnotbink.VitalsBar.GPUHelper.plist"
-	$(SWIFTC) $(SWIFT_FLAGS) -O -parse-as-library $(APP_SOURCES) -o "$(STAGING_MACOS)/$(APP_NAME)"
-	$(SWIFTC) $(SWIFT_FLAGS) -O -parse-as-library $(HELPER_SOURCES) -o "$(STAGING_DAEMONS)/$(HELPER_NAME)"
-	chmod +x "$(STAGING_MACOS)/$(APP_NAME)" "$(STAGING_DAEMONS)/$(HELPER_NAME)"
-	codesign --force --sign - --deep "$(STAGING_APP_BUNDLE)"
-	(cd "$(STAGING_DIR)" && zip -qry "$(CURDIR)/$(APP_ZIP)" "$(APP_NAME).app")
-	ditto --noextattr --noqtn "$(STAGING_APP_BUNDLE)" "$(APP_BUNDLE)"
-	@ok=0; verify_log="$(BUILD_DIR)/codesign-verify.log"; \
-	for i in 1 2 3 4 5 6 7 8 9 10; do \
-		SetFile -a b "$(APP_BUNDLE)" 2>/dev/null || true; \
-		xattr -d com.apple.FinderInfo "$(APP_BUNDLE)" 2>/dev/null || true; \
-		xattr -d 'com.apple.fileprovider.fpfs#P' "$(APP_BUNDLE)" 2>/dev/null || true; \
-		if codesign --verify --deep --strict --verbose=2 "$(APP_BUNDLE)" > "$$verify_log" 2>&1; then ok=1; break; fi; \
-		sleep 0.2; \
-	done; \
-	if test $$ok -eq 1; then cat "$$verify_log"; rm -f "$$verify_log"; else cat "$$verify_log"; exit 1; fi
+app: check-version
+	rm -rf "$(STAGE)" "$(BUILD)/$(APP).app"
+	mkdir -p "$(BUNDLE)/Contents/MacOS" "$(BUNDLE)/Contents/Resources" "$(BUILD)"
+	cp Resources/Info.plist "$(BUNDLE)/Contents/Info.plist"
+	plutil -replace CFBundleShortVersionString -string "$(VERSION)" "$(BUNDLE)/Contents/Info.plist"
+	plutil -replace CFBundleVersion -string "$(BUILD_NO)" "$(BUNDLE)/Contents/Info.plist"
+	plutil -replace CFBundleIdentifier -string "$(BUNDLE_ID)" "$(BUNDLE)/Contents/Info.plist"
+	cp Resources/AppIcon.icns "$(BUNDLE)/Contents/Resources/AppIcon.icns"
+	$(SWIFTC) -O -whole-module-optimization $(SWIFT_EXTRA) $(SOURCES) -o "$(BUNDLE)/Contents/MacOS/$(APP)"
+	strip -rSTx "$(BUNDLE)/Contents/MacOS/$(APP)"
+	codesign --force --sign - --options runtime "$(BUNDLE)"
+	codesign --verify --strict "$(BUNDLE)"
+	ditto --noextattr --noqtn "$(BUNDLE)" "$(BUILD)/$(APP).app"
+	@echo "Built $(BUILD)/$(APP).app $(VERSION) ($(BUILD_NO))"
 
 test:
-	mkdir -p "$(BUILD_DIR)"
-	$(SWIFTC) $(SWIFT_FLAGS) -Onone -DTESTING -parse-as-library $(TEST_SOURCES) -o "$(BUILD_DIR)/VitalsBarTests"
-	"$(BUILD_DIR)/VitalsBarTests"
+	mkdir -p "$(BUILD)"
+	$(SWIFTC) $(CORE) Tests/TestRunner.swift -o "$(BUILD)/$(APP)Tests"
+	"$(BUILD)/$(APP)Tests"
 
+# Prints one real measurement, to compare with Activity Monitor.
+report: app
+	"$(BUILD)/$(APP).app/Contents/MacOS/$(APP)" --report
+
+# Replaces a copy started by an earlier `make run`, not the installed one.
 run: app
-	open "$(APP_BUNDLE)"
+	pkill -f "$$PWD/$(BUILD)/$(APP).app/Contents/MacOS/$(APP)" || true
+	open -n "$(BUILD)/$(APP).app"
 
 dmg: app
-	mkdir -p "$(BUILD_DIR)"
-	swift Scripts/GenerateDMGBackground.swift "$(BUILD_DIR)/dmg-background.png" 1
-	swift Scripts/GenerateDMGBackground.swift "$(BUILD_DIR)/dmg-background@2x.png" 2
-	chmod +x Scripts/make-dmg.sh
-	Scripts/make-dmg.sh "$(APP_BUNDLE)" "$(APP_DMG)" \
-		"$(BUILD_DIR)/dmg-background.png" "$(BUILD_DIR)/dmg-background@2x.png"
+	Scripts/make-dmg.sh "$(BUNDLE)" "$(BUILD)/$(APP).dmg"
+	cd "$(BUILD)" && shasum -a 256 "$(APP).dmg" > "$(APP).dmg.sha256" && cat "$(APP).dmg.sha256"
 
 clean:
-	rm -rf "$(BUILD_DIR)"
-	rm -rf "$(STAGING_DIR)"
+	rm -rf "$(BUILD)" "$(STAGE)"
+
+check-version:
+	@[[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]] || { echo "VERSION must look like 1.2.3, not '$(VERSION)'"; exit 1; }
+	@grep -q "^## $(VERSION) " CHANGELOG.md || { echo "CHANGELOG.md has no entry for $(VERSION)"; exit 1; }

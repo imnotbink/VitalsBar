@@ -5,85 +5,120 @@
 <h1 align="center">VitalsBar</h1>
 
 <p align="center">
-  A tiny native macOS menu bar meter for CPU, GPU, and memory.
+  CPU, GPU and memory in your Mac's menu bar, and which apps are using them.
 </p>
 
 ```text
-C12% G04% M58%
+C12% G4% M58%
 ```
 
-VitalsBar lives in your menu bar and shows live CPU, GPU, and memory percentages in a compact label. Click any metric to expand a breakdown of the top 5 apps using it — including per-app GPU usage, which most menu bar meters can't show.
+Click it to see recent history. Click a metric to see the five apps using the most.
 
-## Features
+## What it shows
 
-- **Compact** — one small monospaced label: `C`pu, `G`pu, `M`emory.
-- **Native** — pure Swift + AppKit. No Electron, no dependencies, ~1 MB.
-- **No permissions, no daemon** — every metric, including GPU, is read unprivileged. Nothing to approve.
-- **Per-app GPU usage** — see which apps are actually hitting the GPU, which even Activity Monitor doesn't show on Apple Silicon.
-- **Top-5 breakdowns** — click CPU, GPU, or memory to see the heaviest apps with icons.
-- **Red alert** — any metric at 85%+ turns red in the menu bar.
+- **CPU**, split into user and system time.
+- **GPU**, as the sum of what each app used, so the total and the list always agree.
+- **Memory**, in GB, with swap. Its color follows memory pressure, macOS's own
+  measure of whether memory is a problem, because a Mac with full memory is usually
+  fine. In the panel it turns orange, then red. In the menu bar it only turns red.
+- **The top five apps for each.** An app's helpers, tabs and web pages count as
+  that app. System processes come with a short explanation.
+
+CPU and GPU turn red after two readings in a row at 85% or more.
+
+The gear menu sets the refresh rate (1, 2 or 5 seconds), which metrics appear in the
+menu bar, and whether VitalsBar opens when you log in.
+
+VitalsBar needs no password, no special permissions and no background helper. It
+sends nothing anywhere.
 
 ## Install
 
-1. Download `VitalsBar.dmg` from the [latest release](../../releases/latest) (or build it yourself — see below).
-2. Open the DMG and drag **VitalsBar** into **Applications**.
-3. **First launch:** VitalsBar isn't notarized by Apple (indie app, no $99 developer subscription), so macOS will warn you on first open. **Right-click VitalsBar.app in Applications → Open → Open** to launch it anyway — you only have to do this once. The meter appears in your menu bar.
+Needs macOS 13 or later on a Mac with Apple silicon.
 
-That's it. There is no helper to enable, nothing to approve, and no background daemon.
+1. Download `VitalsBar.dmg` from the [latest release](../../releases/latest).
+2. Open it and drag **VitalsBar** onto **Applications**.
+3. Open VitalsBar from Applications. macOS will say it can't check the app, because
+   VitalsBar isn't registered with Apple's paid developer program. To allow it:
 
-> **How does it read GPU stats without privileges?** Overall utilization comes from the accelerator's `PerformanceStatistics` in the IORegistry. Per-app usage comes from the `accumulatedGPUTime` counter the accelerator keeps for each process's Metal command queues — sampled twice, divided by elapsed time. Both are readable by any process.
->
-> Earlier versions shipped a privileged `powermetrics` daemon for this. It turned out to be unnecessary *and* ineffective: `--show-process-gpu` is documented as "only available on certain hardware" and reports nothing on Apple Silicon.
+   **macOS 15 or later**
+   1. Click **Done** in the warning, not *Move to Trash*.
+   2. Open **System Settings > Privacy & Security** and scroll down to **Security**.
+   3. Click **Open Anyway** next to VitalsBar, then confirm with your
+      Mac's password. (macOS is asking, not VitalsBar.) The button is there for about
+      an hour after you tried to open the app.
 
-### Requirements
+   **macOS 13 or 14**
+   1. Control-click VitalsBar in Applications and choose **Open**, then **Open** again.
 
-- macOS 13 (Ventura) or later
-- Apple Silicon
+You do this once for each version you download.
 
-## Uninstall
+### Updating
 
-1. Quit VitalsBar and delete it from Applications.
-2. If you enabled the GPU helper, remove it in **System Settings → General → Login Items & Extensions**, or run:
+Quit VitalsBar from its gear menu, then drag the new version into Applications and
+choose **Replace**.
 
-   ```sh
-   sudo launchctl bootout system/com.imnotbink.VitalsBar.GPUHelper
-   ```
+If you ever clicked *Enable GPU Helper* in an old version, open version 0.3.0 and click
+**Remove Helper** before you update. If you don't have 0.3.0 any more, switch
+VitalsBar off under **System Settings > General > Login Items & Extensions** (called
+**Login Items** on macOS 13 and 14).
 
-## Build from source
+### Uninstalling
 
-Only Xcode Command Line Tools are required — no Xcode project, no package manager:
+Turn off **Open at Login** in the gear menu, quit VitalsBar, and move it to the Trash.
+
+## Questions
+
+**Why is a number different from Activity Monitor's?** Activity Monitor counts one
+full CPU core as 100%, so an app can show 300%. VitalsBar shows the share of the whole
+Mac. Hover over an app in the CPU list to see both.
+
+**Why does my own app show several processes?** macOS starts small services on an
+app's behalf. VitalsBar counts them toward the app that needed them.
+
+**What is "Other GPU work"?** GPU time that macOS reports in total but not for any
+one app.
+
+**Can I check the numbers?** Yes. This prints one measurement:
 
 ```sh
-make app    # builds build/VitalsBar.app (+ signed zip)
-make dmg    # builds the drag-to-install build/VitalsBar.dmg
-make test   # runs the unit test suite
-make run    # builds and launches the app
+/Applications/VitalsBar.app/Contents/MacOS/VitalsBar --report
 ```
 
-The app icon is drawn in code; regenerate it with:
+## Build it yourself
+
+You need Apple's Command Line Tools 16 or later, which need macOS 14.5 or later. There
+is no Xcode project and nothing else to install.
 
 ```sh
-swift Scripts/GenerateIcon.swift docs/icon.png
+make run      # build and open the app
+make test     # run the tests
+make report   # build, then print one measurement
+make dmg      # build the installer
 ```
 
-## Project layout
+| Folder | What's in it |
+| --- | --- |
+| `Sources/Core` | Calculations, grouping and wording. No system calls, covered by `make test`. |
+| `Sources/Sampling` | Reads the numbers from macOS. |
+| `Sources/App` | The menu bar item, the popover and settings. |
+| `Tests` | Tests for `Core`. |
+| `Scripts` | Draw the icon and the installer window, and build the installer. |
 
-```text
-Sources/App/        Menu bar app (SwiftUI/AppKit, sampling, breakdowns)
-Sources/Core/       Shared logic (math, powermetrics parsing, XPC protocol)
-Sources/GPUHelper/  Privileged LaunchDaemon that runs powermetrics
-Resources/          Info.plist, helper launchd plist, app icon
-Scripts/            Icon generator
-Tests/              Dependency-free unit tests (make test)
-```
+To release a version, change `VERSION`, add a section to `CHANGELOG.md`, and run
+`make dmg`.
 
-## Troubleshooting
+### Where the numbers come from
 
-- **GPU shows `--%`, or the top-5 list is empty** — neither should happen anymore; both read from the IORegistry and need no permissions. If you see it, please open an issue.
-- **The GPU list briefly says "Measuring GPU usage…"** — expected. Per-app usage is a rate, so it needs two samples before it can show anything.
-- **I enabled the old GPU helper and want it gone** — click **Remove Helper** in the popover. If macOS still lists it, remove VitalsBar under System Settings → General → Login Items & Extensions and reboot.
-- **Run VitalsBar from Applications, not from the DMG**, so it isn't running off a volume you'll eject.
-- **Helper approval fails on other Macs** — this Makefile ad-hoc signs the app, which is fine locally. For public distribution, sign with a Developer ID certificate and notarize.
+| Number | Source |
+| --- | --- |
+| CPU | `host_statistics` |
+| CPU per app | `proc_pid_rusage`, plus coalition totals for system processes and commands that ended between readings |
+| GPU | `accumulatedGPUTime` for each app's Metal queues in the IORegistry, checked against the GPU's own utilization |
+| Memory | `host_statistics64`: app memory, wired and compressed, as in Activity Monitor |
+| Memory per app | `ri_phys_footprint`, and `/usr/bin/top` for other users' processes while the Memory list is open |
+
+Some of these are not documented by Apple and could change in a macOS update.
 
 ## License
 
