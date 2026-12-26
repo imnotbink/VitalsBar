@@ -1,7 +1,8 @@
 import AppKit
 
 // Draws the installer window background (600x400 @1x and @2x) shown behind the
-// app icon and the Applications shortcut in VitalsBar.dmg.
+// app icon and the Applications shortcut in VitalsBar.dmg. Used by
+// Scripts/update-dmg-layout.sh.
 // Usage: swift Scripts/GenerateDMGBackground.swift <output.png> [scale]
 
 let outputPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "dmg-background.png"
@@ -74,9 +75,9 @@ let titleAttributes: [NSAttributedString.Key: Any] = [
 let titleSize = title.size(withAttributes: titleAttributes)
 title.draw(at: NSPoint(x: (600 - titleSize.width) / 2, y: 92), withAttributes: titleAttributes)
 
-let subtitle = "Then right-click the app and choose Open the first time."
+let subtitle = "macOS will block the first launch. Allow it in System Settings > Privacy & Security."
 let subtitleAttributes: [NSAttributedString.Key: Any] = [
-    .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+    .font: NSFont.systemFont(ofSize: 12, weight: .regular),
     .foregroundColor: color(0x9FB0D0),
 ]
 let subtitleSize = subtitle.size(withAttributes: subtitleAttributes)

@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.4.0 — 2026-12-25
+
+A rebuild of the app around one question: are the numbers true?
+
+**Fixed**
+
+- **The lists now show apps.** Chrome, its helpers and its tabs are one row, not
+  three. A web page inside an app counts toward that app, a build in Terminal is
+  listed by its own name, and other apps are no longer labelled "Background
+  system process".
+- **GPU no longer drops to 0 or jumps for no reason.** The old source restarts
+  whenever any other program reads it. The number is now the sum of what each app
+  used, so it always matches the list.
+- **GPU use no longer disappears** when an app closes one of its GPU queues, and
+  names are no longer cut to 16 characters.
+- **Memory sizes match Activity Monitor.** The old list ignored compressed memory
+  and could miss the largest app entirely.
+- **CPU per app covers the whole refresh interval**, including most of the time used
+  by commands that started and finished in between, and kernel_task is listed.
+- **Much less work in the background.** The closed popover was redrawn on every
+  refresh, and a list left open kept launching `ps` after you closed it.
+- Opening the popover no longer produces a random reading, and nothing shows 0%
+  before it has been measured.
+- The chosen refresh rate applies from launch, not from the first click.
+- The menu bar text follows the menu bar's own light or dark appearance and keeps
+  a constant width.
+- A crash after about 248 days of uptime.
+- The app reports its real version. Every release so far called itself 0.1.0.
+
+**New**
+
+- A small graph of recent history for each metric, and a line of detail: user and
+  system CPU, the main GPU user, memory and swap in GB.
+- Choose which metrics appear in the menu bar.
+- `VitalsBar --report` prints one measurement in Terminal.
+- VoiceOver reads the menu bar item and the popover.
+
+**Changed**
+
+- Memory changes color when macOS reports memory pressure, not at 85%: orange, then
+  red in the panel, and red in the menu bar. Full memory is normal on a Mac. CPU and GPU turn red after two readings in a row at
+  85% or more.
+- Open at Login asks first, says so when macOS blocks it, and is never switched back
+  on after you remove VitalsBar from Login Items.
+- The privileged GPU helper is gone from the app. If you ever enabled it, click
+  **Remove Helper** in 0.3.0 before updating.
+- First-launch instructions for macOS 15 and later, where right-click > Open no
+  longer works.
+
 ## 0.3.0 — 2026-07-21
 
 - **Per-app GPU usage now works, and no longer needs the privileged helper.**
