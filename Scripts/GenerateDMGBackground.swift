@@ -49,6 +49,12 @@ for centerX in [150.0, 450.0] {
     }
 }
 
+// Finder writes icon names in black over a picture, so give them a light plate.
+for centerX in [150.0, 450.0] {
+    color(0xDCE6FF, 0.88).setFill()
+    NSBezierPath(roundedRect: NSRect(x: centerX - 49, y: 117, width: 98, height: 20), xRadius: 10, yRadius: 10).fill()
+}
+
 // Arrow from the app toward the Applications folder.
 let arrow = NSBezierPath()
 arrow.lineWidth = 6

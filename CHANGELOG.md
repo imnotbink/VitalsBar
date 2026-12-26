@@ -40,8 +40,8 @@ A rebuild of the app around one question: are the numbers true?
 **Changed**
 
 - Memory changes color when macOS reports memory pressure, not at 85%: orange, then
-  red in the panel, and red in the menu bar. Full memory is normal on a Mac. CPU and GPU turn red after two readings in a row at
-  85% or more.
+  red in the panel, and red in the menu bar. Full memory is normal on a Mac. CPU and
+  GPU turn red after two readings in a row at 85% or more.
 - Open at Login asks first, says so when macOS blocks it, and is never switched back
   on after you remove VitalsBar from Login Items.
 - The privileged GPU helper is gone from the app. If you ever enabled it, click
