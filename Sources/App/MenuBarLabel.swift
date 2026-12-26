@@ -6,7 +6,7 @@ struct LabelItem: Equatable {
     var isCritical: Bool
 }
 
-/// Draws "C12% G4% M58%" for the menu bar.
+/// Draws "C12 G4 M58" for the menu bar, as narrow as the numbers allow.
 ///
 /// Drawing happens inside the image's handler, which AppKit runs once per menu
 /// bar with that bar's own appearance and scale. The menu bar follows the
@@ -16,13 +16,12 @@ struct LabelItem: Equatable {
 enum MenuBarLabel {
     private static let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
     private static let height: CGFloat = 16
-    private static let gap: CGFloat = 3.5
+    private static let gap: CGFloat = 5
     private static let inset: CGFloat = 1
     private static let criticalFill = NSColor(srgbRed: 0.77, green: 0.16, blue: 0.12, alpha: 1)
 
     static func image(for items: [LabelItem]) -> NSImage {
-        // Every value gets the width of "99%", so neighbours never shift.
-        let slots = items.map { ceil(width($0.metric.letter) + width("99%")) }
+        let slots = items.map { ceil(width($0.metric.letter) + width(text($0.percent))) }
         let contentWidth = slots.reduce(0, +) + gap * CGFloat(max(0, items.count - 1))
         let size = NSSize(width: contentWidth + inset * 2, height: height)
         // A template image is tinted by the system, including on inactive
@@ -61,11 +60,7 @@ enum MenuBarLabel {
         write(text(item.percent), at: x + width(item.metric.letter), opacity: item.percent == nil ? 0.5 : 1)
     }
 
-    /// "100" without the sign, because "100%" doesn't fit the fixed width.
-    private static func text(_ percent: Int?) -> String {
-        guard let percent else { return "–" }
-        return percent >= 100 ? "100" : "\(percent)%"
-    }
+    private static func text(_ percent: Int?) -> String { percent.map(String.init) ?? "–" }
 
     private static func width(_ text: String) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width

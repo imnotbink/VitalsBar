@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 — 2026-12-25
+
+- **Smaller in the menu bar.** The percent signs are gone, and a one-digit number no
+  longer leaves an empty space after it.
+- New app icon: three solid bars that stay clear at small sizes.
+
 ## 0.4.0 — 2026-12-25
 
 A rebuild of the app around one question: are the numbers true?

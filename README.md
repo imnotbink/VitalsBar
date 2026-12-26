@@ -9,7 +9,7 @@
 </p>
 
 ```text
-C12% G4% M58%
+C12 G4 M58
 ```
 
 Click it to see recent history. Click a metric to see the five apps using the most.
